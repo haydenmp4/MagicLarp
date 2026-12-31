@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.log
+*.maskflow
+.venv/
+models/
+.test-output/
+integration/*.obj
+integration/*.lib
+integration/*.exp
+integration/check.exe

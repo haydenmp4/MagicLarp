@@ -1,0 +1,29 @@
+# Windows x86-64, CPython 3.11.14. setup.ps1 selects CUDA wheels separately.
+antlr4-python3-runtime==4.9.3
+av==16.0.1
+colorama==0.4.6
+filelock==4.7.0
+fsspec==2026.9.0
+hydra-core==1.3.2
+iopath==0.1.10
+jinja2==3.1.6
+markupsafe==3.0.4
+mpmath==1.3.0
+networkx==3.6.1
+numpy==2.2.6
+omegaconf==2.3.1
+opencv-python-headless==4.12.0.88
+packaging==26.4
+pillow==12.2.0
+portalocker==4.5.0
+pyside6-essentials==6.8.3
+pyyaml==6.0.5
+setuptools==80.9.0
+shiboken6==6.8.3
+sympy==1.14.0
+torch==2.7.1+cu128
+torchvision==0.22.1+cu128
+tqdm==4.67.1
+typing-extensions==4.16.0
+wheel==0.45.1
+# SAM-2 is built separately from Meta commit 2b90b9f5ceec907a1c18123530e92e794ad901a4.

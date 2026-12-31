@@ -1,0 +1,1 @@
+"""Magic Larp desktop editor."""
