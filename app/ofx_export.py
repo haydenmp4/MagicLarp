@@ -16,7 +16,7 @@ from app.points import decode_points, pixels
 
 
 def render_source(source, base, reference, x, y, nx, ny, size, grow, feather, invert, matte,
-                  selection=None,cleanup=1,tolerance=50):
+                  selection=None,cleanup=1,tolerance=50,tiny_holes=None,holes=0):
     """Work from the original file. A timeline effect may see a trimmed source."""
     clip = Clip.open(source)
     base = Path(base)
@@ -42,7 +42,9 @@ def render_source(source, base, reference, x, y, nx, ny, size, grow, feather, in
             p = projects.Project(clip,Settings(model=name or "Small",size=size),index=reference)
             p.current.prompts[str(reference)] = {"points":points}
             p.current.effects = {"Grow / shrink":grow,"Feather":feather,"Invert":bool(invert),
-                                 "Threshold":tolerance_threshold(tolerance), "Cleanup":cleanup,"Model size":size}
+                                 "Threshold":tolerance_threshold(tolerance), "Cleanup":cleanup,"Model size":size,
+                                 "Preserve openings":tiny_holes is not None or bool(name),
+                                 "Fill tiny holes":bool(tiny_holes),"Fill holes":holes}
             kind = (("Transparent PNG","Matte PNG") if clip.still else
                     ("ProRes 4444 MOV","Matte ProRes MOV"))[int(bool(matte))]
             p.export = dict(directory=work,name="maskflow",format=kind,audio=not clip.still)
@@ -66,8 +68,13 @@ def run_job(args):
     import re
     selection = None
     cleanup = 1
-    tolerance = int(args[13]) if len(args)==15 else 50
-    if len(args) in (13,14,15):
+    tolerance = int(args[13]) if len(args) in (15,17) else 50
+    tiny_holes,holes = None,0
+    if len(args)==17:
+        tiny_holes,holes=map(int,args[14:16])
+        if tiny_holes not in (0,1) or not 0<=holes<=5000:
+            raise ValueError("Invalid hole cleanup settings")
+    if len(args) in (13,14,15,17):
         if len(args)>=14:
             cleanup = int(args[12])
             if cleanup not in (0,1,2):
@@ -82,7 +89,8 @@ def run_job(args):
             job.unlink(missing_ok=True)
     elif len(args)!=12:
         raise ValueError("Unexpected export arguments")
-    return render_source(args[0],args[1],*map(int,args[2:12]),selection=selection,cleanup=cleanup,tolerance=tolerance)
+    return render_source(args[0],args[1],*map(int,args[2:12]),selection=selection,cleanup=cleanup,tolerance=tolerance,
+                         tiny_holes=tiny_holes,holes=holes)
 
 
 if __name__ == "__main__":

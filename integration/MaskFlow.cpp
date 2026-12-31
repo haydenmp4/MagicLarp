@@ -1,5 +1,6 @@
-// Magic Larp 3.12. Resolve owns clip decoding, timeline, project and final render.
+// Magic Larp 3.14. Resolve owns clip decoding, timeline, project and final render.
 #include "Bridge.h"
+#include "Pinholes.h"
 #include <map>
 #include <set>
 #include <sstream>
@@ -179,6 +180,7 @@ static void prepareEditor(Effect e,const std::shared_ptr<Instance>& data,int del
 static std::string playbackKey(Effect e){
     std::string s;
     auto add=[&](int v){s.append(reinterpret_cast<const char*>(&v),sizeof(v));};
+    if(value(e,"tinyHoles"))add(3130);
     if(value(e,"aiModel")!=5){add(3120);add(value(e,"aiModel"));}
     int accuracy=value(e,"accuracy");
     if(accuracy!=5){add(320);add(accuracy);}
@@ -195,6 +197,16 @@ static std::string playbackKey(Effect e){
         s+=textParam(e,key("ink",i));s+='|';
     }
     return ml::hash(s);
+}
+static void freezeLabel(Effect e,size_t count){
+    Props p=nullptr;Param h=nullptr;
+    auto title=count?"Frozen frames    "+std::to_string(count):"Freeze playback";
+    if(params->paramGetHandle(paramSet(e),"freezePlayback",&h,&p)==0 && p)
+        prop->propSetString(p,kOfxPropLabel,0,title.c_str());
+}
+static void restoreFreezeLabel(Effect e){
+    auto token=textParam(e,"freezeId");
+    if(!token.empty())freezeLabel(e,ml::pages().count(token,playbackKey(e)));
 }
 static ml::ReadyFrame frozenFrame(Effect e,double t,const std::string& token){
     if(token.empty() || t!=std::round(t))return {};
@@ -322,7 +334,7 @@ static void describeContext(Effect e) {
         "Keep the selection and make the rest of the clip transparent.");
     auto freeze=define("freezePlayback","Freeze playback",kOfxParamTypePushButton);
     prop->propSetString(freeze,kOfxParamPropHint,0,
-        "After tracking, reuse recent masks at their tracked resolution for this session. Unfreeze before replacing, retiming or reframing your source.");
+        "Save tracked masks locally for reuse after reopening. Save the project after freezing. Unfreeze before replacing, retiming or reframing your source.");
     auto thaw=define("thawPlayback","Unfreeze playback",kOfxParamTypePushButton);
     prop->propSetString(thaw,kOfxParamPropHint,0,"Resume live masking before changing the clip, timing or framing.");
     define("undoDot","Undo last point",kOfxParamTypePushButton);
@@ -352,13 +364,13 @@ static void describeContext(Effect e) {
     auto qualityPreset=choice("quality","Quality",{"Fast","Balanced","High Quality","Ultra Fast","Ultra Quality","Extreme Quality"},0);
     prop->propSetString(qualityPreset,kOfxParamPropHint,0,"Try Ultra Fast for quick edits or Balanced for everyday tracking. Ultra Quality and Extreme Quality take more time and GPU memory.");
     auto model=choice("aiModel","Advanced AI Model",{"Automatic","SAM 2.1 Tiny","SAM 2.1 Small","SAM 2.1 Base Plus","SAM 2.1 Large","Magic Larp 2.4 (legacy)"},0);
-    prop->propSetString(model,kOfxParamPropHint,0,"Magic Larp 3.12. Automatic selects a tested encoder and detail pass. Ultra and Extreme use Large. Legacy restores the previous tracker.");
+    prop->propSetString(model,kOfxParamPropHint,0,"Magic Larp 3.14. Automatic selects a tested encoder and detail pass. Ultra and Extreme use Large. Legacy restores the previous tracker.");
     auto tolerance=integer("tolerance","Tolerance",50,0,100);
     prop->propSetString(tolerance,kOfxParamPropHint,0,
         "Lower to narrow the selection. Raise to include uncertain areas. 50 is the original mask.");
     auto cleanup=choice("cleanup","Mask cleanup",{"Off","Normal","Strong"},1);
     prop->propSetString(cleanup,kOfxParamPropHint,0,
-        "Smooth jagged edges and stripes. Enclosed openings stay transparent unless Fill holes is raised.");
+        "Smooth jagged edges and stripes. Use Refine matte to adjust hole filling.");
     auto invert=define("invert","Invert output",kOfxParamTypeBoolean);
     prop->propSetString(invert,kOfxParamPropHint,0,
         "Reverse the cutout, matte and export. Mask preview always shows what you marked.");
@@ -372,6 +384,7 @@ static void describeContext(Effect e) {
     hide(flag("baseEmpty","Primary cleared"));
     auto freezeId=dataString("freezeId","Playback snapshot","");
     hide(freezeId);
+    prop->propSetInt(freezeId,kOfxParamPropEvaluateOnChange,0,1);
     flag("solo","Isolate edited object");
     group("tracking","Tracking");
     auto accuracy=integer("accuracy","Accuracy",5,1,10);
@@ -413,6 +426,10 @@ static void describeContext(Effect e) {
     child(integer("edgeTol","Edge tolerance",50,0,100),"edges");
     child(integer("blurRecover","Motion blur softness",0,0,100),"edges");
     child(integer("specks","Remove speckles (px)",0,0,5000),"edges");
+    auto tiny=flag("tinyHoles","Fill tiny holes",1);
+    child(tiny,"edges");
+    prop->propSetString(tiny,kOfxParamPropHint,0,
+        "Fill compact pinholes inside the selection. Larger openings and long gaps stay open. Set Fill holes (px) to zero for automatic cleanup only.");
     child(integer("holes","Fill holes (px)",0,0,5000),"edges");
     child(integer("black","Clean black",0,0,100),"edges");
     child(integer("white","Clean white",0,0,100),"edges");
@@ -925,6 +942,16 @@ static void render(Effect e,Props in) {
                 std::lock_guard<std::mutex> held(data->feedback);
                 data->displayed[layer].blob=std::move(combined);
             }
+            if(read("tinyHoles")){
+                std::vector<int> keep;
+                for(const auto& prompt:keys)if(prompt.frame==frame)
+                    for(const auto& dot:prompt.dots)if(!dot.add){
+                        int x=int(dot.x*1LL*pw/1000000),y=int(dot.y*1LL*ph/1000000);
+                        keep.push_back(y*pw+x);
+                    }
+                std::sort(keep.begin(),keep.end());
+                if(ml::fillTinyHoles(matte,pw,ph,keep))ready.reset();
+            }
             applyInk(e,layer,frame,matte,pw,ph,w);
             if(ready && (get(e,"negative",layer)||!textParam(e,key("ink",layer)).empty()))ready.reset();
             {
@@ -1108,7 +1135,7 @@ static OfxStatus entry(const char* action,const void* handle,Props in,Props out)
                 prop->propSetString(p,kOfxImageEffectPropCudaStreamSupported,0,"true");
             }
             prop->propSetString(p,kOfxPropLabel,0,"Magic Larp");
-            prop->propSetString(p,kOfxPropLongLabel,0,"Magic Larp 3.12");
+            prop->propSetString(p,kOfxPropLongLabel,0,"Magic Larp 3.14");
             prop->propSetString(p,kOfxImageEffectPluginPropGrouping,0,"Magic Larp");
             prop->propSetString(p,kOfxImageEffectPropSupportedContexts,0,kOfxImageEffectContextFilter);
             prop->propSetString(p,kOfxImageEffectPropSupportedPixelDepths,0,kOfxBitDepthFloat);
@@ -1135,6 +1162,7 @@ static OfxStatus entry(const char* action,const void* handle,Props in,Props out)
             }
             // Give throwaway host instances time to disappear. A real
             // editor or source frame brings this forward immediately.
+            restoreFreezeLabel(e);
             prepareEditor(e,data,150);
             return kOfxStatOK;
         }
@@ -1143,6 +1171,7 @@ static OfxStatus entry(const char* action,const void* handle,Props in,Props out)
         auto state=lookup(e);
         if(!state || state->retired) return kOfxStatReplyDefault;
         if(equal(action,kOfxActionBeginInstanceEdit)){
+            restoreFreezeLabel(e);
             prepareEditor(e,state);
             return kOfxStatOK;
         }
@@ -1198,19 +1227,20 @@ static OfxStatus entry(const char* action,const void* handle,Props in,Props out)
                 size_t count=0;
                 std::string token,previous=textParam(e,"freezeId");
                 if(freeze){
-                    token=ml::pages().freeze(state->playback,playbackKey(e),count);
+                    token=ml::pages().freeze(state->playback,playbackKey(e),previous,count);
                     if(token.empty()){
                         if(messages&&messages->setPersistentMessage)messages->setPersistentMessage(e,kOfxMessageWarning,
-                            "MagicLarpFreeze","No matching frames or playback memory is full. Unfreeze and play the selection in Fusion first.");
+                            "MagicLarpFreeze","Could not save frozen masks. Play the range in Fusion first, then check free space in Local AppData. Maximum 12,000 frames or 4 GiB per freeze.");
                         return kOfxStatOK;
                     }
                 }
-                saveText(e,"freezeId",token);
-                ml::pages().thaw(previous);
-                Props p=nullptr;Param h=nullptr;
-                std::string title=freeze?"Frozen frames    "+std::to_string(count):"Freeze playback";
-                if(params->paramGetHandle(paramSet(e),"freezePlayback",&h,&p)==0 && p)
-                    prop->propSetString(p,kOfxPropLabel,0,title.c_str());
+                auto ps=paramSet(e);
+                check(params->paramEditBegin(ps,freeze?"Freeze playback":"Unfreeze playback"));
+                try{saveText(e,"freezeId",token);}
+                catch(...){params->paramEditEnd(ps);throw;}
+                check(params->paramEditEnd(ps));
+                // Other nodes, saved projects and Undo can still reference the old file.
+                freezeLabel(e,count);
                 return kOfxStatOK;
             }
             if(equal(id,"diagnostics")){
@@ -1351,7 +1381,7 @@ static OfxStatus entry(const char* action,const void* handle,Props in,Props out)
     } catch(...) { return kOfxStatFailed; }
 }
 static void setHost(OfxHost* h) {host=h;}
-static OfxPlugin plugin={kOfxImageEffectPluginApi,1,"org.maskflow.SAM21",1,31,setHost,entry};
+static OfxPlugin plugin={kOfxImageEffectPluginApi,1,"org.maskflow.SAM21",1,33,setHost,entry};
 extern "C" __declspec(dllexport) int OfxGetNumberOfPlugins(){return 1;}
 extern "C" __declspec(dllexport) OfxPlugin* OfxGetPlugin(int i){return i==0?&plugin:nullptr;}
 

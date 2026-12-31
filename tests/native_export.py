@@ -15,6 +15,23 @@ from tests.sample import sample
 
 
 class NativeDelivery(unittest.TestCase):
+    def test_tiny_holes_switch(self):
+        from app.refinement import refine
+        scores = np.full((64,64),255,np.uint8)
+        scores[4,4]=scores[5,5]=scores[4,15]=0
+        scores[12,12:18]=0
+        scores[30:45,18:34]=0
+        scores[50:53,50:54]=0
+        for i in range(5):
+            scores[i,i+25]=0
+        want=scores.copy()
+        want[4,4]=want[5,5]=255
+        want[50:53,50:54]=255
+        for enabled in (True,False):
+            out=refine(scores,{"Fill tiny holes":enabled},points=[(15,4,0)])
+            np.testing.assert_array_equal(out,want if enabled else scores)
+        self.assertEqual(scores[4,4],0)
+
     def test_point_data(self):
         pair = b"+200000600000-999999000000"
         points = decode_points(pair*4096)
@@ -45,7 +62,7 @@ class NativeDelivery(unittest.TestCase):
                     if name!="one":
                         args.append("2")
                     if name=="photo":
-                        args.append("75")
+                        args.extend(["75","1","0"])
                     result = run_job(args+[job.name])
                 self.assertFalse(job.exists())
                 self.assertEqual(result.suffix,expected)

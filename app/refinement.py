@@ -126,6 +126,27 @@ def clean_selection(scores, threshold, size, strength, points=(), preserve_openi
     return result
 
 
+def fill_tiny_holes(alpha, points):
+    """Match Pinholes.h for the optional original-file exporter."""
+    h,w = alpha.shape
+    scale = min(2.,max(.75,max(h,w)/1920.))
+    n,ids,stats,_ = cv2.connectedComponentsWithStats((alpha<200).astype(np.uint8),connectivity=8)
+    if n<=1:
+        return alpha
+    span = int(7*scale+.5)
+    fill = (stats[:,4]<=int(24*scale*scale+.5)) & (np.maximum(stats[:,2],stats[:,3])<=span)
+    fill[0] = False
+    for edge in (ids[0],ids[-1],ids[:,0],ids[:,-1]):
+        fill[edge] = False
+    for x,y,add in points:
+        if not add:
+            fill[ids[int(y),int(x)]] = False
+    if fill.any():
+        fill &= np.bincount(ids[alpha<160],minlength=n)>0
+        alpha[fill[ids]] = 255
+    return alpha
+
+
 def refine(scores, fx, strokes=(), rgb=None, points=(), feather_filter=None):
     threshold = fx.get("Threshold",128)
     cleanup = fx.get("Cleanup",0)
@@ -137,7 +158,8 @@ def refine(scores, fx, strokes=(), rgb=None, points=(), feather_filter=None):
     if fx.get("Remove specks"):
         m = remove_small(m, fx["Remove specks"])
     if fx.get("Fill holes"):
-        m = 255 - remove_small(255-m, fx["Fill holes"])
+        from app.mask_quality import cleanup as polish
+        m = polish(m,points,0,fx["Fill holes"],0,0)
     size = fx.get("Grow / shrink",0)
     if size:
         k = 2*abs(size)+1
@@ -147,6 +169,8 @@ def refine(scores, fx, strokes=(), rgb=None, points=(), feather_filter=None):
         m = cv2.threshold(cv2.GaussianBlur(m,(0,0),fx["Smooth"]),127,255,cv2.THRESH_BINARY)[1]
     if fx.get("Edge guide") and rgb is not None:
         m = guided_edges(m,rgb,fx["Edge guide"])
+    if fx.get("Fill tiny holes"):
+        m = fill_tiny_holes(m,points)
     paint(m, strokes)
     if fx.get("Feather"):
         m = feather_filter(m,fx["Feather"]) if feather_filter else cv2.GaussianBlur(m,(0,0),fx["Feather"])

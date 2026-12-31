@@ -71,7 +71,7 @@ static void exportSource(Effect e) {
     std::wstring cmd=L"\""+python+L"\" -E -s -m app.ofx_export \""+path+L"\" \""+base+L"\"";
     for(int arg:{ref,value(e,"x"),value(e,"y"),value(e,"exclude")?value(e,"nx"):-1,
                  value(e,"ny"),value(e,"aiModel")==5 && value(e,"quality")==3?768:engineCode(value(e,"quality"),value(e,"aiModel")),value(e,"grow"),value(e,"feather"),
-                 value(e,"invert"),int(value(e,"view")==1),value(e,"cleanup"),value(e,"tolerance")}) cmd+=L" "+std::to_wstring(arg);
+                 value(e,"invert"),int(value(e,"view")==1),value(e,"cleanup"),value(e,"tolerance"),value(e,"tinyHoles"),value(e,"holes")}) cmd+=L" "+std::to_wstring(arg);
     // Keep arbitrary point counts out of the Windows command line. The worker
     // consumes and removes its private snapshot, independent of further edits.
     wchar_t temp[MAX_PATH]{};

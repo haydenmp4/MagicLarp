@@ -2,7 +2,11 @@
 
 Select a subject in DaVinci Resolve, track it through a shot, and turn the selection into a transparent cutout or a grayscale matte. MagicLarp runs inside Fusion as an OpenFX effect. SAM 2.1 processes frames locally.
 
-**[Download MagicLarp 1.0 for Windows x64](https://github.com/haydenmp4/MagicLarp/releases/download/v1.0/MagicLarp-1.0-Windows-x64.zip)** · [Release notes](https://github.com/haydenmp4/MagicLarp/releases/tag/v1.0) · [Controls and troubleshooting](docs/GUIDE.md)
+**[Download MagicLarp 1.1 for Windows x64](https://github.com/haydenmp4/MagicLarp/releases/download/v1.1/MagicLarp-1.1-Windows-x64.zip)** · [Release notes](https://github.com/haydenmp4/MagicLarp/releases/tag/v1.1) · [Controls and troubleshooting](docs/GUIDE.md)
+
+## New in 1.1
+
+Frozen masks can now survive project restarts. A new **Fill tiny holes** switch clears small speckles automatically. [Read the changelog and upgrade steps](CHANGELOG.md).
 
 ## Install
 
@@ -13,7 +17,7 @@ Designed for **Windows 11 x64** and DaVinci Resolve with Fusion. An NVIDIA GPU w
 3. Run **setup.bat** in the extracted folder. Keep the window open until it says **Ready**. Initial setup needs internet access and downloads several gigabytes of dependencies and models.
 4. Launch Resolve and open your clip on the **Fusion** page.
 
-Setup installs a private runtime under `%LOCALAPPDATA%\MaskFlow` and adds its OFX directory to your user plug-in search path. Editing works offline. **Magic Larp** is the search name in Fusion. The 1.0 release contains internal build 3.12.
+Setup installs a private runtime under `%LOCALAPPDATA%\MaskFlow` and adds its OFX directory to your user plug-in search path. Editing works offline. **Magic Larp** is the search name in Fusion. The 1.1 release contains internal build 3.14.
 
 ## Make your first cutout
 
@@ -22,7 +26,7 @@ Setup installs a private runtime under `%LOCALAPPDATA%\MaskFlow` and adds its OF
 3. Find a frame with a clear view of the subject. Click **Set reference frame**.
 4. Use **Add dot** on the subject and **Remove dot** on unwanted background. The colored preview shows the selection.
 5. Play forward or backward from the reference. Check the edges in **View → Matte**.
-6. Click **Keep selected** for a cutout. Once the section has rendered, use **Freeze playback** to reuse the masks.
+6. Click **Keep selected** for a cutout. Once the section has rendered, use **Freeze playback** and save the project to reuse the masks after reopening.
 
 ## Explore the project
 

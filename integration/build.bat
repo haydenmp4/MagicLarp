@@ -7,7 +7,7 @@ call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
 if errorlevel 1 exit /b 1
 set "INC=%ProgramData%\Blackmagic Design\DaVinci Resolve\Support\Developer\OpenFX\OpenFX-1.4\include"
 if /i "%~1"=="check" (
- cl /nologo /std:c++17 /O2 /EHsc /W4 /I"%INC%" check.cpp opengl32.lib gdi32.lib
+ cl /nologo /std:c++17 /O2 /EHsc /W4 /I"%INC%" check.cpp opengl32.lib gdi32.lib shell32.lib
  if errorlevel 1 exit /b 1
  exit /b 0
 )

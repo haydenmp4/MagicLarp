@@ -17,7 +17,10 @@
 #include <cstdarg>
 #include <cstring>
 #include "Bridge.h"
+#include "Pinholes.h"
 #include "Disk.h"
+#include <unordered_map>
+#include "Playback.h"
 #include "Cuda.h"
 struct TestGPU {
     void* stream=nullptr;
@@ -230,7 +233,51 @@ static void checkSpill(){
     std::cout<<"Controlled edge RGB error "<<before<<" -> "<<after<<std::endl;
 }
 
+static void checkSnapshots(){
+    // A unique test key keeps this fixture independent of user snapshots.
+    auto key=ml::hash("test-"+std::to_string(GetCurrentProcessId())+"-"+std::to_string(GetTickCount64()));
+    ml::Playback p;
+    ml::PageCache cache;
+    std::vector<std::string> sums;
+    for(int i=-10;i<11;i++){
+        auto data=std::make_shared<ml::Bytes>(1024*64,static_cast<unsigned char>(i+10));
+        sums.push_back(ml::hash(*data));
+        p.remember(key,i,{data,512,256},128*1024);
+    }
+    assert(p.recent.size()==2 && p.overflow.slots.size()==19);
+    size_t count=0;
+    auto id=cache.freeze(p,key,"",count);
+    assert(count==21 && id.size()==64);
+    cache.purge();
+    assert(!cache.get("../bad",key,0).alpha && !cache.get(id,"wrong",0).alpha);
+    for(int i=10;i>=-10;--i){
+        auto loaded=cache.get(id,key,i);
+        assert(loaded.alpha && ml::hash(*loaded.alpha)==sums[i+10]);
+    }
+    assert(cache.freeze(p,key,id,count)==id);
+    p.remember(key,15,{std::make_shared<ml::Bytes>(800,static_cast<unsigned char>(33)),100,100},128*1024);
+    auto more=cache.freeze(p,key,id,count);
+    assert(count==22 && more!=id && !more.empty());
+    cache.purge();
+    assert(!cache.get(id,key,15).alpha && cache.get(more,key,15).alpha);
+    auto dir=ml::snapshot::directory(false);
+    auto file=dir/(id+".mlf");
+    // Test corruption and truncation only on the uniquely keyed fixture.
+    {std::fstream f(file,std::ios::binary|std::ios::in|std::ios::out);f.put('X');assert(f);}
+    cache.purge();
+    assert(!cache.get(id,key,-10).alpha && cache.get(id,key,10).alpha);
+    ml::fs::resize_file(file,3);
+    cache.purge();
+    assert(!cache.get(id,key,10).alpha);
+    assert(ml::fs::remove(file));
+    assert(ml::fs::remove(dir/(more+".mlf")));
+    cache.purge();
+    assert(!cache.get(more,key,15).alpha);
+    std::cout<<"Spill, negative frames, extension, old project, corruption, truncation and missing files passed"<<std::endl;
+}
+
 int main(int argc,char** argv) {
+    if(argc==2 && !strcmp(argv[1],"snapshots")){checkSnapshots();return 0;}
     checkSpill();
     assert(argc>=2);
     std::cout<<"PID "<<GetCurrentProcessId()<<std::endl;
@@ -431,6 +478,53 @@ int main(int argc,char** argv) {
         set("aiModel",ml::setting("CHECK_MODEL",0,0,5));
         set("accuracy",ml::setting("CHECK_ACCURACY",5,1,10));
         std::cout<<"Quality "<<controls["quality"].numbers[kOfxParamPropDefault]<<std::endl;
+        if(!strcmp(argv[2],"restore") || !strcmp(argv[2],"missing")){
+            assert(argc>=6);
+            std::ifstream state(argv[5]);
+            std::string token;
+            state>>token;
+            assert(token.size()==64);
+            std::vector<std::string> expected;
+            std::string sum;
+            while(state>>sum)expected.push_back(sum);
+            assert(int(expected.size())==atoi(argv[4]));
+            call(kOfxActionDestroyInstance);
+            controls.at("freezeId").strings[kOfxParamPropDefault]=token;
+            call(kOfxActionCreateInstance);
+            if(!strcmp(argv[2],"missing")){
+                args.time=1;
+                call(kOfxImageEffectActionGetFramesNeeded);
+                assert(requestSpan==2);
+                std::cout<<"Unavailable frame falls back to live rendering"<<std::endl;
+            }else{
+                assert(controls.at("freezePlayback").strings[kOfxPropLabel]=="Frozen frames    "+std::to_string(expected.size()+1));
+                auto start=GetTickCount64();
+                for(int fi=int(expected.size());fi>0;--fi){
+                    args.time=fi;
+                    if(fi==int(expected.size()/2))call(kOfxActionPurgeCaches);
+                    call(kOfxImageEffectActionGetFramesNeeded);
+                    assert(requestSpan==1);
+                    int before=received;
+                    call(kOfxImageEffectActionRender);
+                    assert(received-before==2 && received==released);
+                    ml::Bytes alpha(W*B);
+                    for(int j=0;j<W*B;++j)alpha[j]=(unsigned char)(dst.rgba[j*4+3]*255+.5f);
+                    assert(ml::hash(alpha)==expected[fi-1]);
+                    frames.erase(fi);
+                }
+                std::cout<<expected.size()<<" cold reopened masks match byte-for-byte, reverse and purge passed in "
+                    <<GetTickCount64()-start<<" ms"<<std::endl;
+                args.time=double(expected.size()+1);
+                call(kOfxImageEffectActionGetFramesNeeded);assert(requestSpan==2);
+                args.time=1;
+                set("tolerance",20);
+                call(kOfxImageEffectActionGetFramesNeeded);assert(requestSpan==2);
+                set("tolerance",50);
+                call(kOfxImageEffectActionGetFramesNeeded);assert(requestSpan==1);
+            }
+            call(kOfxActionDestroyInstance);call(kOfxActionUnload);
+            return 0;
+        }
         auto cold=GetTickCount64();
         call(kOfxImageEffectActionRender);
         std::cout<<"First mask ms "<<GetTickCount64()-cold<<std::endl;
@@ -474,11 +568,25 @@ int main(int argc,char** argv) {
                 if(freeze){
                     button("freezePlayback");
                     assert(!controls.at("freezeId").strings[kOfxParamPropDefault].empty());
+                    assert(controls.at("freezeId").numbers.at(kOfxParamPropPersistant)==1);
+                    call(kOfxActionPurgeCaches);
                 }
                 call(kOfxActionDestroyInstance);call(kOfxActionCreateInstance);
                 set("view",0);
             }
             if(freeze&&pass==3){
+                if(argc>5){
+                    std::ofstream state(argv[5]);
+                    state<<controls.at("freezeId").strings[kOfxParamPropDefault]<<"\n";
+                    for(auto& sum:digests)state<<sum<<"\n";
+                    state.close();
+                    assert(state);
+                }
+                set("tinyHoles",0);
+                call(kOfxImageEffectActionGetFramesNeeded);assert(requestSpan==2);
+                set("tinyHoles",1);
+                call(kOfxImageEffectActionGetFramesNeeded);assert(requestSpan==1);
+                std::cout<<"Tiny hole switch isolates frozen masks"<<std::endl;
                 set("tolerance",30);
                 call(kOfxImageEffectActionGetFramesNeeded);assert(requestSpan==2);
                 set("tolerance",50);
@@ -494,6 +602,11 @@ int main(int argc,char** argv) {
                 call(kOfxImageEffectActionGetFramesNeeded);assert(requestSpan==1);
                 button("thawPlayback");
                 assert(controls.at("freezeId").strings[kOfxParamPropDefault].empty());
+                // Replay the same input order as pass zero, including the
+                // reference. Fast flow uses the previous requested AI frame.
+                args.time=0;
+                call(kOfxImageEffectActionRender);
+                assert(received==released);
             }
             auto start=GetTickCount64();
             double cpu=cpuMs();
@@ -591,6 +704,25 @@ int main(int argc,char** argv) {
     assert(controls.at("accuracy").numbers[kOfxParamPropMax]==10);
     assert(controls.at("whole").strings[kOfxParamPropChoiceOption]=="Clothing / object part");
     assert(controls.at("whole").numbers[kOfxParamPropDefault]==0);
+    assert(controls.at("tinyHoles").numbers[kOfxParamPropDefault]==1);
+    assert(controls.at("tinyHoles").strings[kOfxParamPropParent]=="edges");
+    assert(controls.at("holes").numbers[kOfxParamPropDefault]==0);
+    {
+        ml::Bytes a(64*64,255);
+        a[64*4+4]=0; a[64*5+5]=134;
+        a[64*4+15]=0; // explicit removal
+        for(int i=0;i<6;++i)a[64*12+12+i]=0; // slit
+        for(int i=0;i<5;++i)a[64*i+i+25]=0; // diagonal to border
+        for(int y=30;y<45;++y)for(int x=18;x<34;++x)a[y*64+x]=0;
+        for(int y=50;y<53;++y)for(int x=50;x<54;++x)a[y*64+x]=0;
+        a[64*60+60]=180;
+        auto want=a;
+        want[64*4+4]=want[64*5+5]=255;
+        for(int y=50;y<53;++y)for(int x=50;x<54;++x)want[y*64+x]=255;
+        assert(ml::fillTinyHoles(a,64,64,{64*4+15}) && a==want);
+        assert(!ml::fillTinyHoles(a,64,64,{64*4+15}) && a==want);
+        std::cout<<"Tiny holes, protected dots, gaps and border checks passed"<<std::endl;
+    }
     assert(controls.at("autoEdge").numbers[kOfxParamPropDefault]==1);
     assert(controls.at("autoEdge").strings[kOfxParamPropParent]=="edges");
     assert(controls.at("antiAlias").numbers[kOfxParamPropDefault]==70);
