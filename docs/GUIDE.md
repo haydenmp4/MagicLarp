@@ -28,7 +28,7 @@ Use **View → Matte** to inspect the mask. White areas are selected. Black area
 
 ## Troubleshoot
 
-- **Effect missing** — Confirm setup completed and reopen Resolve. Search for Magic Larp with the space.
+- **Effect missing** — Run **run.bat** and confirm setup completed and reopen Resolve. Search for Magic Larp with the space.
 - **Points missing** — Display the effect in a viewer, select the node and enable viewer controls.
 - **Old selection remains** — Choose **Unfreeze playback** before editing the mask.
 - **Playback is slow** — Try Fast while editing. Freeze playback after the frames have rendered.

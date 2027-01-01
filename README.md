@@ -2,22 +2,18 @@
 
 Select a subject in DaVinci Resolve, track it through a shot, and turn the selection into a transparent cutout or a grayscale matte. MagicLarp runs inside Fusion as an OpenFX effect. SAM 2.1 processes frames locally.
 
-**[Download MagicLarp 1.1 for Windows x64](https://github.com/haydenmp4/MagicLarp/releases/download/v1.1/MagicLarp-1.1-Windows-x64.zip)** · [Release notes](https://github.com/haydenmp4/MagicLarp/releases/tag/v1.1) · [Controls and troubleshooting](docs/GUIDE.md)
+**[Download MagicLarp 1.2 for Windows x64](https://github.com/haydenmp4/MagicLarp/releases/download/v1.2/MagicLarp-1.2-Windows-x64.zip)** · [Release notes](https://github.com/haydenmp4/MagicLarp/releases/tag/v1.2) · [Controls and troubleshooting](docs/GUIDE.md)
 
-## New in 1.1
+## Install on Windows 11 x64
 
-Frozen masks can now survive project restarts. A new **Fill tiny holes** switch clears small speckles automatically. [Read the changelog and upgrade steps](CHANGELOG.md).
+1. Download the Windows ZIP above and extract the **entire folder**.
+2. Save your work and quit DaVinci Resolve.
+3. Double-click **run.bat**. Approve the Microsoft Visual C++ runtime installer if prompted. Keep the window open until **Ready** appears.
+4. Open Resolve and follow the steps below.
 
-## Install
+The same command installs, updates or repairs MagicLarp. It sets up private Python, PyTorch, SAM 2.1, models, video tools and the compiled plugin. First setup downloads several GB. Editing works offline. You still need Resolve and your graphics driver. NVIDIA CUDA is recommended, with CPU fallback available.
 
-Designed for **Windows 11 x64** and DaVinci Resolve with Fusion. An NVIDIA GPU with a CUDA-compatible driver is recommended. CPU inference is available and slower.
-
-1. Download the Windows ZIP above. GitHub’s automatic source archives require a native build.
-2. Extract the entire folder. Save your work and quit Resolve before installation.
-3. Run **setup.bat** in the extracted folder. Keep the window open until it says **Ready**. Initial setup needs internet access and downloads several gigabytes of dependencies and models.
-4. Launch Resolve and open your clip on the **Fusion** page.
-
-Setup installs a private runtime under `%LOCALAPPDATA%\MaskFlow` and adds its OFX directory to your user plug-in search path. Editing works offline. **Magic Larp** is the search name in Fusion. The 1.1 release contains internal build 3.14.
+The private runtime lives under `%LOCALAPPDATA%\MaskFlow`. The 1.2 installer includes Fusion build 3.14. [Changelog](CHANGELOG.md)
 
 ## Make your first cutout
 

@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 Set-Location -LiteralPath $PSScriptRoot
-if (-not [Environment]::Is64BitOperatingSystem) { throw "64-bit Windows is required" }
+if (-not [Environment]::Is64BitProcess) { throw "64-bit Windows is required" }
 $base = Join-Path $env:LOCALAPPDATA "MaskFlow"
 New-Item -ItemType Directory -Path $base -Force | Out-Null
 
@@ -19,11 +19,39 @@ function Get-VerifiedArchive($url, $name, $hash, $directory, $testFile) {
         if ($LASTEXITCODE -ne 0) { throw "Download failed for $name" }
     }
     if ((Get-ArchiveHash $zip) -ne $hash) { throw "SHA256 mismatch for $name" }
-    if (-not (Test-Path -LiteralPath "$dest\$testFile")) {
+    if (-not (Test-Path -LiteralPath "$dest\$testFile") -or ($name -eq "ffmpeg.zip" -and -not (Test-Path "$dest\ffmpeg-9.1-essentials_build\bin\ffmpeg.exe"))) {
         New-Item -ItemType Directory -Path $dest -Force | Out-Null
-        & tar.exe -xf $zip -C $dest
-        if ($LASTEXITCODE) { throw "Extraction failed for $name" }
+        if ($name -eq "sam.zip") {
+            # The pinned SAM archive contains four Unix links. Materialize
+            # their targets as ordinary files without requiring Developer Mode.
+            & $python -I -m zipfile -e $zip $dest
+            if ($LASTEXITCODE) { throw "Extraction failed for $name" }
+            $module = Join-Path $dest "sam2-$revision\sam2"
+            foreach ($suffix in "b+","l","s","t") {
+                $yaml = "sam2_hiera_$suffix.yaml"
+                Copy-Item -LiteralPath "$module\configs\sam2\$yaml" -Destination "$module\$yaml" -Force
+            }
+            Set-Content -LiteralPath "$dest\sam2-$revision\.extracted" -Value $hash
+        } else {
+            & tar.exe -xf $zip -C $dest
+            if ($LASTEXITCODE) { throw "Extraction failed for $name" }
+        }
     }
+}
+
+$env:MASKFLOW_HOME = $base
+$env:UV_NO_CONFIG = "1"
+$env:UV_HTTP_RETRIES = "3"
+$missing = @("msvcp140.dll","msvcp140_1.dll","vcruntime140.dll","vcruntime140_1.dll") | Where-Object { -not (Test-Path "$env:SystemRoot\System32\$_") }
+if ($missing) {
+    Write-Host "Installing Microsoft Visual C++ x64 runtime. Windows may request administrator approval."
+    $vc = Join-Path $base "VC_redist.x64.exe"
+    $sha = "CC0FF0EB1DC3F5188AE6300FAEF32BF5BEEBA4BDD6E8E445A9184072096B713B"
+    & curl.exe -fsSL --retry 3 --max-time 300 -o $vc "https://download.visualstudio.microsoft.com/download/pr/ced55bd0-7b56-4221-832d-ba87f2f40e8c/$sha/VC_redist.x64.exe"
+    if ($LASTEXITCODE -or (Get-ArchiveHash $vc) -ne $sha -or (Get-AuthenticodeSignature $vc).Status -ne "Valid") { throw "Microsoft runtime verification failed." }
+    $job = Start-Process -FilePath $vc -ArgumentList "/install /quiet /norestart" -WindowStyle Hidden -Wait -PassThru
+    if ($job.ExitCode -eq 3010) { throw "Restart Windows when convenient, then rerun run.bat." }
+    if ($job.ExitCode -ne 0) { throw "Microsoft runtime installation failed ($($job.ExitCode))." }
 }
 
 Write-Host "[1/5] Checking the private Python runtime"
@@ -43,9 +71,9 @@ if ($LASTEXITCODE) { throw "Dependency installation failed" }
 
 Write-Host "[3/5] Building Meta SAM 2.1 without the optional native extension"
 $revision = "2b90b9f5ceec907a1c18123530e92e794ad901a4"
-Get-VerifiedArchive "https://codeload.github.com/facebookresearch/sam2/zip/$revision" "sam.zip" "fe93082a71a885a427894b1eab76341768781b6b58a298a0717e03862097d137" "source" "sam2-$revision\setup.py"
+Get-VerifiedArchive "https://codeload.github.com/facebookresearch/sam2/zip/$revision" "sam.zip" "fe93082a71a885a427894b1eab76341768781b6b58a298a0717e03862097d137" "source-win" "sam2-$revision\.extracted"
 $env:SAM2_BUILD_CUDA = "0"
-& $uv pip install --python $python --no-deps --no-build-isolation "$base\source\sam2-$revision"
+& $uv pip install --python $python --no-deps --no-build-isolation "$base\source-win\sam2-$revision"
 if ($LASTEXITCODE) { throw "SAM 2 build failed" }
 & $uv pip check --python $python
 if ($LASTEXITCODE) { throw "Incompatible package versions" }

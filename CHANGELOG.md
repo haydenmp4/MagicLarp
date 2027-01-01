@@ -1,3 +1,23 @@
+# MagicLarp 1.2
+
+## One-step Windows installation
+
+1. Download **MagicLarp-1.2-Windows-x64.zip** from Assets and extract the entire folder.
+2. Save your work and quit Resolve. Double-click **run.bat**. Allow the Microsoft runtime installer if Windows asks.
+3. Wait for **Ready**, then open Resolve. In Fusion select MediaIn, press **Ctrl+Space** and search for **Magic Larp**.
+
+First setup needs internet access and several gigabytes of downloads. DaVinci Resolve and graphics drivers are separate. NVIDIA CUDA is recommended. CPU fallback is available.
+
+## Changelog
+
+- Added a single installer for the private Python environment, PyTorch, SAM 2.1, four segmentation checkpoints, subject detector, FFmpeg, FFprobe and native OpenFX plugin.
+- Added automatic setup of the Microsoft Visual C++ x64 runtime when required DLLs are missing.
+- Fixed Windows extraction of SAM configuration files without requiring Developer Mode.
+- Included the compiled plugin in GitHub source downloads. No compiler or separate Python installation is required.
+- Added plugin and worker load checks before reporting success. Run **run.bat** again to retry an interrupted installation. **setup.bat** remains a compatible shortcut.
+
+This is an installer update. The Fusion effect remains build 3.14.
+
 # MagicLarp 1.1
 
 ## Changelog
