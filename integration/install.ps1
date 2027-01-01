@@ -1,6 +1,11 @@
 param([switch]$MachineOnly)
 $ErrorActionPreference="Stop"
 Set-Location -LiteralPath $PSScriptRoot
+function Get-PluginDigest($path,$name="MaskFlow.ofx") {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes((Join-Path $path $name)))) }
+    finally { $sha.Dispose() }
+}
 $bundle="MaskFlow.ofx.bundle\Contents\Win64"
 if (-not $MachineOnly) {
     $runtime="$env:LOCALAPPDATA\MaskFlow"
@@ -8,6 +13,7 @@ if (-not $MachineOnly) {
     $worker="$runtime\resolve\app"
     New-Item -Path $worker -ItemType Directory -Force | Out-Null
     foreach ($name in "__init__.py","points.py","hybrid.py","contours.py","gaps.py","ofx_worker.py","ofx_export.py","export.py","segmentation.py","mask_quality.py","subject.py","trt_adapter.py","refinement.py","tracking.py","project.py","video.py","runtime.py") {
+        if ((Test-Path -LiteralPath "$worker\$name") -and (Get-PluginDigest $worker $name) -eq (Get-PluginDigest (Join-Path $PSScriptRoot "..\app") $name)) { continue }
         Copy-Item -LiteralPath "..\app\$name" -Destination $worker -Force
     }
 }
@@ -18,12 +24,9 @@ if ($MachineOnly) {
     $dest="$folder\$bundle"
 }
 New-Item -Path $dest -ItemType Directory -Force | Out-Null
+if (-not (Test-Path -LiteralPath "$dest\MaskFlow.ofx") -or (Get-PluginDigest $dest) -ne (Get-PluginDigest (Join-Path $PSScriptRoot $bundle))) {
 Copy-Item -LiteralPath "$bundle\MaskFlow.ofx" -Destination $dest -Force
-function Get-PluginDigest($path) {
-    $sha = [Security.Cryptography.SHA256]::Create()
-    try { return [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes((Join-Path $path "MaskFlow.ofx")))) }
-    finally { $sha.Dispose() }
-}
+} else { Write-Host "OpenFX plugin already up to date." }
 if ((Get-PluginDigest $dest) -ne (Get-PluginDigest (Join-Path $PSScriptRoot $bundle))) { throw "Installed plugin verification failed" }
 if (-not $MachineOnly) {
     Push-Location "$runtime\resolve"

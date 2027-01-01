@@ -1,3 +1,16 @@
+# MagicLarp 1.2.1
+
+## Smarter setup and repair
+
+- **run.bat** checks pinned Python package versions and installed file sizes before calling the package manager. Matching PyTorch and torchvision installations are reused.
+- A matching, intact SAM 2.1 installation skips the source download and rebuild. Verified FFmpeg and FFprobe work even if the installer archives have been removed.
+- Existing model weights are checked by SHA-256. Unchanged OpenFX and worker files are left in place.
+- The Microsoft Visual C++ prerequisite is checked system-wide. Python packages and video tools are checked inside MagicLarp’s private environment to avoid conflicts with other software.
+
+## Install or update
+
+Download **MagicLarp-1.2.1-Windows-x64.zip**, extract it, save your work, quit Resolve and double-click **run.bat**. A first install still needs several GB of downloads. This installer replaces 1.2 and keeps the same Fusion build 3.14.
+
 # MagicLarp 1.2
 
 ## One-step Windows installation
