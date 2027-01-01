@@ -6,7 +6,7 @@ set "PYTHONHOME="
 set "PYTHONPATH="
 set "PYTHONNOUSERSITE=1"
 set "MASKFLOW_HOME=%LOCALAPPDATA%\MaskFlow"
-echo MagicLarp 1.2.1 - Windows installation and repair
+echo MagicLarp 1.3 - Windows installation and repair
 echo First install downloads several GB. Keep this window open.
 if not exist "integration\MaskFlow.ofx.bundle\Contents\Win64\MaskFlow.ofx" (
  echo Extract the entire MagicLarp ZIP before running run.bat.

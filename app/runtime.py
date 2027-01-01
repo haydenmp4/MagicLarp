@@ -44,6 +44,10 @@ def checkpoint(name: str, download: bool = False, check=lambda: None) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_suffix(".part")
     url = "https://dl.fbaipublicfiles.com/segment_anything_2/092824/" + path.name
+    if "--install" in sys.argv:
+        from .downloads import SIZES, download as fetch
+        fetch(url, path, SIZES[name], digest)
+        return path
     with subprocess.Popen(["curl.exe", "-fL", "--retry", "2", "--max-time", "1800",
                            url, "-o", str(part)], creationflags=HIDDEN) as process:
         try:

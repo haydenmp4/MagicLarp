@@ -118,7 +118,25 @@ if ($cuda.Count) {
     Install-Bootstrap
     $pins = foreach ($name in $cuda) { Get-Content requirements.txt | Where-Object { $_.StartsWith("$name==") } }
     $repair = @(Get-RepairFlags $cuda)
-    & $uv pip install --python $python --no-deps @repair --index-url https://download.pytorch.org/whl/cu128 @pins
+    $index = "https://download.pytorch.org/whl/cu128"
+    $wheel = Join-Path $base "torch-2.7.1+cu128-cp311-cp311-win_amd64.whl"
+    $localWheel = $false
+    if ("torch" -in $cuda -and !$env:UV_OFFLINE) {
+        $torchRepair = @(Get-RepairFlags @("torch"))
+        & $uv pip install --offline --python $python --no-deps @torchRepair --index-url $index "torch==2.7.1+cu128"
+        if ($LASTEXITCODE) {
+            & $python -m app.downloads $base
+            if ($LASTEXITCODE) { throw "PyTorch download interrupted. Run run.bat again to resume." }
+            $localWheel = $true
+        }
+        $pins = @($pins | Where-Object { $_ -notlike "torch==*" })
+        if ($localWheel) { $pins += $wheel }
+        else { $repair = @(Get-RepairFlags @("torchvision")) }
+    }
+    if (@($pins).Count) {
+        & $uv pip install --python $python --no-deps @repair --index-url $index @pins
+        if (!$LASTEXITCODE -and $localWheel) { Remove-Item -LiteralPath $wheel -Force }
+    }
     if ($LASTEXITCODE) { throw "CUDA wheel installation failed" }
 }
 if ($others.Count) {

@@ -1,3 +1,13 @@
+# MagicLarp 1.3
+
+## Faster Windows setup
+
+- PyTorch and the four SAM 2.1 models can download in up to four pieces at once. Setup displays progress and average download speed.
+- If interrupted, extract once and rerun **run.bat** from that folder. Completed pieces are reused and the full file is checked against its SHA-256 before installation.
+- Setup still skips matching installed components and checks the local PyTorch package cache first. Servers without range support use a single transfer.
+
+Download **MagicLarp-1.3-Windows-x64.zip**, extract the entire folder and run **run.bat**. Existing working installations do not need this installer-only update. The total first-install download is still several GB. Speed depends on your connection and the download servers.
+
 # MagicLarp 1.2.1
 
 ## Smarter setup and repair
